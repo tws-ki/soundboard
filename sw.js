@@ -1,8 +1,9 @@
 // Macht die App offline nutzbar. Bei jeder Änderung an der App die Versionsnummer erhöhen.
-const CACHE = 'soundboard-v3';
+const CACHE = 'soundboard-v4';
 const ASSETS = [
   './',
   'index.html',
+  'app.js',
   'manifest.webmanifest',
   'icons/icon-192.png',
   'icons/icon-512.png',
