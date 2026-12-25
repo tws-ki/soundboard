@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Soundboard">
+<meta name="theme-color" content="#140f24" id="themeColor">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<title>Soundboard</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --text: #f6f2ff;
+    --muted: #b3a8cc;
+    --accent: #ffd36e;
+    --accent-text: #ffd36e;
+    --bg: #140f24;
+    --g1: #3b1f5e;
+    --g2: #0f3a5c;
+    --surface: rgba(255,255,255,.1);
+    --surface-weak: rgba(255,255,255,.07);
+    --ring: rgba(255,255,255,.12);
+    --empty: rgba(255,255,255,.04);
+    --shadow: rgba(0,0,0,.35);
+    --playring: #fff;
+  }
+  body.day {
+    color-scheme: light;
+    --text: #2a1f45;
+    --muted: #6f6590;
+    --accent: #ffc247;
+    --accent-text: #9a5b00;
+    --bg: #fbf8ff;
+    --g1: #f3d6ff;
+    --g2: #c9e6ff;
+    --surface: rgba(255,255,255,.78);
+    --surface-weak: rgba(255,255,255,.55);
+    --ring: rgba(90,60,150,.14);
+    --empty: rgba(255,255,255,.55);
+    --shadow: rgba(70,40,130,.28);
+    --playring: #2a1f45;
+  }
+  body.day .top-btn:not(.stop), body.day .theme-btn, body.day .seg {
+    box-shadow: inset 0 0 0 1px var(--ring), 0 3px 10px rgba(70,40,130,.12);
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%; color: var(--text);
+    background: var(--bg);
+    font-family: -apple-system, "SF Pro Rounded", system-ui, sans-serif;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+    touch-action: manipulation; overflow: hidden;
+  }
+  .app {
+    height: 100dvh; display: flex; flex-direction: column; gap: 14px;
+    padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+             max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    background:
+      radial-gradient(120% 60% at 15% 0%, var(--g1) 0%, transparent 60%),
+      radial-gradient(100% 60% at 100% 100%, var(--g2) 0%, transparent 60%),
+      var(--bg);
+  }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .status {
+    min-height: 18px; margin-top: -6px; font-size: 13px; color: var(--muted); text-align: center;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .status.on { color: var(--accent-text); font-weight: 600; }
+  button { font: inherit; color: inherit; border: 0; cursor: pointer; }
+  .top-btn {
+    height: 42px; padding: 0 16px; border-radius: 21px;
+    background: var(--surface); font-size: 15px; font-weight: 600;
+    box-shadow: inset 0 0 0 1px var(--ring);
+  }
+  .top-btn.stop { background: linear-gradient(145deg, #ff6b6b, #d6336c); min-width: 84px; box-shadow: none; }
+  .top-btn.stop:disabled { background: var(--surface-weak); color: var(--muted); box-shadow: inset 0 0 0 1px var(--ring); }
+  .top-btn.edit.active { background: var(--accent); color: #2a1d00; box-shadow: none; }
+
+  .seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 13px; background: var(--surface); }
+  .seg button { height: 36px; padding: 0 12px; border-radius: 10px; background: transparent; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .seg button.on { background: var(--accent); color: #2a1d00; }
+
+  .status-row { display: flex; align-items: center; gap: 8px; margin-top: -6px; }
+  .status-row .status { flex: 1; margin-top: 0; }
+  .spacer, .theme-btn { width: 34px; height: 34px; flex: none; }
+  .theme-btn { border-radius: 50%; background: var(--surface); box-shadow: inset 0 0 0 1px var(--ring); font-size: 17px; line-height: 1; }
+  .wrap { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .grid {
+    display: grid; gap: 10px; --size: 70px;
+    grid-auto-rows: var(--size);
+  }
+  .pad.off { display: none; }
+  .pad {
+    position: relative; overflow: hidden; aspect-ratio: 1 / 1; border-radius: 18px;
+    background: linear-gradient(150deg, hsl(var(--h) 75% 58%), hsl(calc(var(--h) + 28) 70% 40%));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 8px 16px var(--shadow);
+    display: flex; align-items: center; justify-content: center;
+    padding: 6px; text-align: center; font-size: clamp(10px, calc(var(--size) * 0.13), 16px); line-height: 1.2; font-weight: 650;
+    text-shadow: 0 1px 2px rgba(0,0,0,.45);
+    transition: transform .08s ease, box-shadow .15s ease;
+  }
+  .pad:active { transform: scale(.94); }
+  .pad.empty {
+    background: var(--empty); color: var(--muted); font-weight: 500; text-shadow: none;
+    box-shadow: inset 0 0 0 1.5px hsl(var(--h) 35% 45% / .7);
+  }
+  .pad .label {
+    position: relative; z-index: 2; word-break: break-word; hyphens: auto;
+    display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .pad .fill {
+    position: absolute; inset: 0; z-index: 1; background: rgba(255,255,255,.38);
+    transform-origin: bottom; transform: scaleY(0);
+  }
+  .pad.playing {
+    box-shadow: 0 0 0 3px var(--playring), 0 0 26px hsl(var(--h) 95% 65% / .85), inset 0 1px 0 rgba(255,255,255,.35);
+  }
+  .pad .clear {
+    position: absolute; top: 4px; right: 4px; z-index: 3; width: 24px; height: 24px;
+    border-radius: 50%; background: rgba(0,0,0,.6); font-size: 15px; line-height: 1; display: none;
+  }
+  body.editing .pad.loaded .clear { display: block; }
+  body.editing .pad { box-shadow: 0 0 0 2px var(--accent), 0 8px 16px var(--shadow); }
+  body.editing .pad.empty { box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent-text); }
+  .pad.failed { background: #5a2b3a; box-shadow: inset 0 0 0 2px #ff6b6b; }
+  input[type=file] { display: none; }
+  @media (prefers-reduced-motion: reduce) { .pad { transition: none; } }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header>
+    <button class="top-btn stop" id="stopBtn" disabled>Stopp</button>
+    <div class="seg" id="segCount">
+      <button data-v="8">2×4</button><button data-v="16">4×4</button>
+    </div>
+    <button class="top-btn edit" id="editBtn">Belegen</button>
+  </header>
+  <div class="status-row">
+    <span class="spacer"></span>
+    <div class="status" id="status">Bereit</div>
+    <button class="theme-btn" id="themeBtn" aria-label="Auf Tagmodus wechseln">☾</button>
+  </div>
+  <main class="wrap" id="wrap"><div class="grid" id="grid"></div></main>
+</div>
+<input type="file" id="fileInput" accept="audio/*,.mp3,.m4a,.wav,.aac,.aif,.aiff,.caf">
+
+<script>
+(function () {
+  const HUES = [350, 18, 42, 150, 182, 212, 258, 300, 330, 8, 95, 168, 198, 230, 280, 320];
+  const grid = document.getElementById('grid');
+  const statusEl = document.getElementById('status');
+  const stopBtn = document.getElementById('stopBtn');
+  const editBtn = document.getElementById('editBtn');
+  const fileInput = document.getElementById('fileInput');
+
+  const pads = [];
+  let current = null;
+  let editing = false;
+  let targetIndex = null;
+  let raf = null;
+  let ctx = null;
+
+  // ---------- Dauerhafter Speicher (bleibt auf dem Gerät) ----------
+  function prefGet(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
+  function prefSet(key, value) { try { localStorage.setItem(key, value); } catch (e) {} }
+
+  let dbPromise = null;
+  function openDb() {
+    if (!dbPromise) {
+      dbPromise = new Promise((resolve, reject) => {
+        const req = indexedDB.open('soundboard', 1);
+        req.onupgradeneeded = () => req.result.createObjectStore('pads', { keyPath: 'i' });
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+    return dbPromise;
+  }
+  function store(mode, fn) {
+    return openDb().then((db) => new Promise((resolve, reject) => {
+      const t = db.transaction('pads', mode);
+      const req = fn(t.objectStore('pads'));
+      t.oncomplete = () => resolve(req.result);
+      t.onerror = t.onabort = () => reject(t.error);
+    }));
+  }
+  function readBuffer(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsArrayBuffer(file);
+    });
+  }
+  function savePad(i, file, token) {
+    readBuffer(file)
+      .then((data) => {
+        if (pads[i].token !== token) return;
+        return store('readwrite', (s) => s.put({ i, name: file.name, type: file.type, data }));
+      })
+      .catch(() => { if (pads[i].token === token) setStatus('Sound läuft, wird aber nicht gespeichert', false); });
+  }
+  function forgetPad(i) { store('readwrite', (s) => s.delete(i)).catch(() => {}); }
+
+  function restorePads() {
+    store('readonly', (s) => s.getAll()).then((rows) => {
+      (rows || []).forEach((row) => {
+        if (row.i < 0 || row.i >= pads.length || pads[row.i].name) return;
+        const file = new Blob([row.data], { type: row.type || '' });
+        file.name = row.name;
+        loadFile(row.i, file, true);
+      });
+    }).catch(() => {});
+  }
+
+  function getCtx() {
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) ctx = new AC();
+    }
+    return ctx;
+  }
+
+  function setStatus(text, on) {
+    statusEl.textContent = text;
+    statusEl.classList.toggle('on', !!on);
+  }
+  function idleStatus() {
+    setStatus(editing ? 'Feld antippen, Datei wählen' : 'Bereit', false);
+  }
+
+  for (let i = 0; i < 16; i++) {
+    const el = document.createElement('div');
+    el.className = 'pad empty';
+    el.setAttribute('role', 'button');
+    el.style.setProperty('--h', HUES[i]);
+    el.innerHTML = '<div class="fill"></div><div class="label">Leer</div><button class="clear" aria-label="Sound entfernen">×</button>';
+    grid.appendChild(el);
+    pads.push({ el, label: el.querySelector('.label'), fill: el.querySelector('.fill'),
+      name: '', url: null, audio: null, buffer: null, source: null, mode: null, startedAt: 0, token: 0, quiet: false });
+
+    el.addEventListener('click', (e) => {
+      if (e.target.closest('.clear')) return;
+      if (editing) { targetIndex = i; fileInput.value = ''; fileInput.click(); }
+      else { play(i); }
+    });
+    el.querySelector('.clear').addEventListener('click', (e) => { e.stopPropagation(); clearPad(i); });
+  }
+
+  function ext(name) { const m = /\.([^.]+)$/.exec(name); return m ? m[1].toLowerCase() : '?'; }
+
+  function markLoaded(pad) {
+    pad.el.classList.remove('empty');
+    pad.el.classList.add('loaded');
+    pad.el.classList.remove('failed');
+  }
+
+  // Fallback: Datei komplett dekodieren (funktioniert auch, wenn der normale Player blockiert wird)
+  function decodeFallback(i, file, token) {
+    const pad = pads[i];
+    const c = getCtx();
+    if (!c) { setStatus('Audio nicht verfügbar', false); return; }
+    const reader = new FileReader();
+    reader.onerror = () => setStatus('Datei nicht lesbar (in iCloud? erst laden)', false);
+    reader.onload = () => {
+      if (pad.token !== token) return;
+      const done = (buf) => {
+        if (pad.token !== token) return;
+        pad.buffer = buf; pad.mode = 'buf';
+        markLoaded(pad);
+        if (!pad.quiet) setStatus('Geladen: ' + pad.name, false);
+      };
+      const fail = () => {
+        if (pad.token !== token) return;
+        pad.mode = null;
+        pad.label.textContent = 'Format ' + ext(file.name) + ' nicht unterstützt';
+        pad.el.classList.add('failed');
+        forgetPad(i);
+        setStatus('Nicht abspielbar: .' + ext(file.name), false);
+      };
+      try {
+        const p = c.decodeAudioData(reader.result, done, fail);
+        if (p && p.catch) p.catch(fail);
+      } catch (e) { fail(); }
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
+  // restored = true: Sound kommt aus dem Gerätespeicher (nicht neu speichern, keine Statusmeldung)
+  function loadFile(i, file, restored) {
+    const pad = pads[i];
+    if (current === i) stopAll();
+    clearPadData(pad);
+    const token = ++pad.token;
+    pad.quiet = !!restored;
+    pad.name = file.name.replace(/\.[^.]+$/, '');
+    pad.label.textContent = pad.name;
+    pad.el.classList.remove('empty', 'failed');
+    pad.el.classList.add('loaded');
+    if (!restored) {
+      setStatus('Lade: ' + pad.name + ' …', false);
+      savePad(i, file, token);
+    }
+
+    // 1. Versuch: normaler Audio-Player
+    let fell = false;
+    const fallback = () => { if (fell || pad.token !== token) return; fell = true; decodeFallback(i, file, token); };
+    try {
+      pad.url = URL.createObjectURL(file);
+      const audio = new Audio();
+      audio.preload = 'auto';
+      audio.loop = false;
+      audio.setAttribute('playsinline', '');
+      audio.addEventListener('canplay', () => {
+        if (pad.token !== token || fell) return;
+        pad.mode = 'el';
+        if (!pad.quiet) setStatus('Geladen: ' + pad.name, false);
+      });
+      audio.addEventListener('ended', () => { if (current === i) finish(); });
+      audio.addEventListener('error', () => {
+        if (current === i && pad.mode === 'el') { finish(); setStatus('Abspielen fehlgeschlagen', false); return; }
+        fallback();
+      });
+      audio.src = pad.url;
+      audio.load();
+      pad.audio = audio;
+      // Falls nach 2,5 s nichts passiert ist, Fallback starten
+      setTimeout(() => { if (!pad.mode) fallback(); }, 2500);
+    } catch (e) { fallback(); }
+  }
+
+  function clearPadData(pad) {
+    if (pad.url) URL.revokeObjectURL(pad.url);
+    pad.url = null; pad.audio = null; pad.buffer = null; pad.source = null; pad.mode = null;
+  }
+
+  function clearPad(i) {
+    const pad = pads[i];
+    if (current === i) stopAll();
+    pad.token++;
+    clearPadData(pad);
+    forgetPad(i);
+    pad.name = '';
+    pad.label.textContent = 'Leer';
+    pad.el.classList.add('empty');
+    pad.el.classList.remove('loaded', 'failed');
+  }
+
+  fileInput.addEventListener('change', () => {
+    const file = fileInput.files && fileInput.files[0];
+    if (file && targetIndex !== null) {
+      loadFile(targetIndex, file, false);
+      // Browser bitten, die Sounds nicht von sich aus zu löschen
+      if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    }
+    targetIndex = null;
+  });
+
+  function progress(pad) {
+    if (pad.mode === 'el' && pad.audio && pad.audio.duration) return pad.audio.currentTime / pad.audio.duration;
+    if (pad.mode === 'buf' && pad.buffer) return (ctx.currentTime - pad.startedAt) / pad.buffer.duration;
+    return 0;
+  }
+  function tick() {
+    if (current === null) return;
+    const pad = pads[current];
+    pad.fill.style.transform = 'scaleY(' + Math.max(0, Math.min(1, progress(pad))) + ')';
+    raf = requestAnimationFrame(tick);
+  }
+
+  function finish() {
+    if (current === null) return;
+    const pad = pads[current];
+    current = null;
+    cancelAnimationFrame(raf);
+    pad.el.classList.remove('playing');
+    pad.fill.style.transform = 'scaleY(0)';
+    stopBtn.disabled = true;
+    idleStatus();
+  }
+
+  function stopAll() {
+    if (current === null) return;
+    const pad = pads[current];
+    if (pad.mode === 'el' && pad.audio) { pad.audio.pause(); pad.audio.currentTime = 0; }
+    if (pad.mode === 'buf' && pad.source) { pad.source.onended = null; try { pad.source.stop(); } catch (e) {} pad.source = null; }
+    finish();
+  }
+
+  function play(i) {
+    const pad = pads[i];
+    if (!pad.name) { setStatus('Feld ist leer. Oben „Belegen“ tippen.', false); return; }
+    if (pad.el.classList.contains('failed')) { setStatus('Dieses Format geht nicht. Besser mp3 oder m4a.', false); return; }
+    if (!pad.mode) { setStatus('Wird noch geladen …', false); return; }
+    if (current === i) { stopAll(); return; }
+    stopAll();
+
+    if (pad.mode === 'el') {
+      pad.audio.currentTime = 0;
+      const p = pad.audio.play();
+      if (p && p.catch) p.catch(() => { if (current === i) finish(); setStatus('Abspielen fehlgeschlagen', false); });
+    } else {
+      const c = getCtx();
+      if (c.state === 'suspended') c.resume();
+      const src = c.createBufferSource();
+      src.buffer = pad.buffer;
+      src.loop = false;
+      src.connect(c.destination);
+      src.onended = () => { if (current === i && pad.source === src) finish(); };
+      pad.source = src;
+      pad.startedAt = c.currentTime;
+      src.start(0);
+    }
+    current = i;
+    pad.el.classList.add('playing');
+    stopBtn.disabled = false;
+    setStatus('Läuft: ' + pad.name, true);
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(tick);
+    keepAwake();
+  }
+
+  stopBtn.addEventListener('click', stopAll);
+
+  editBtn.addEventListener('click', () => {
+    stopAll();
+    editing = !editing;
+    document.body.classList.toggle('editing', editing);
+    editBtn.classList.toggle('active', editing);
+    editBtn.textContent = editing ? 'Fertig' : 'Belegen';
+    idleStatus();
+  });
+
+  let wake = null;
+  async function keepAwake() {
+    try {
+      if ('wakeLock' in navigator && !wake) {
+        wake = await navigator.wakeLock.request('screen');
+        wake.addEventListener('release', () => { wake = null; });
+      }
+    } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
+
+  document.addEventListener('gesturestart', (e) => e.preventDefault());
+  let lastTouch = 0;
+  document.addEventListener('touchend', (e) => {
+    const now = Date.now();
+    if (now - lastTouch < 300) e.preventDefault();
+    lastTouch = now;
+  }, { passive: false });
+
+  // ---------- Layout: 2×4 / 4×4 (im Querformat 8×2) ----------
+  const wrap = document.getElementById('wrap');
+  const segCount = document.getElementById('segCount');
+  let count = prefGet('count') === '16' ? 16 : 8;
+  const GAP = 10;
+
+  function fit() {
+    const land = window.innerWidth > window.innerHeight;
+    const cols = (count === 16 && land) ? 8 : 4;
+    const rows = count / cols;
+    const w = wrap.clientWidth, h = wrap.clientHeight;
+    if (!w || !h) return;
+    const size = Math.floor(Math.min((w - GAP * (cols - 1)) / cols, (h - GAP * (rows - 1)) / rows, 130));
+    grid.style.gridTemplateColumns = 'repeat(' + cols + ', var(--size))';
+    grid.style.setProperty('--size', Math.max(40, size) + 'px');
+  }
+
+  function applyCount() {
+    pads.forEach((pad, i) => pad.el.classList.toggle('off', i >= count));
+    fit();
+  }
+
+  function markSeg() {
+    segCount.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === String(count)));
+  }
+
+  segCount.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    count = parseInt(b.dataset.v, 10);
+    prefSet('count', String(count));
+    if (current !== null && current >= count) stopAll();
+    markSeg();
+    applyCount();
+  });
+
+  markSeg();
+  applyCount();
+  window.addEventListener('resize', fit);
+  window.addEventListener('orientationchange', () => setTimeout(fit, 150));
+  if ('ResizeObserver' in window) new ResizeObserver(fit).observe(wrap);
+
+  // ---------- Tag-/Nachtmodus ----------
+  const themeBtn = document.getElementById('themeBtn');
+  const themeColor = document.getElementById('themeColor');
+  function applyTheme(day) {
+    document.body.classList.toggle('day', day);
+    themeBtn.textContent = day ? '☀' : '☾';
+    themeBtn.setAttribute('aria-label', day ? 'Auf Nachtmodus wechseln' : 'Auf Tagmodus wechseln');
+    themeColor.setAttribute('content', day ? '#fbf8ff' : '#140f24');
+  }
+  applyTheme(prefGet('theme') === 'day');
+  themeBtn.addEventListener('click', () => {
+    const day = !document.body.classList.contains('day');
+    applyTheme(day);
+    prefSet('theme', day ? 'day' : 'night');
+  });
+
+  // ---------- Gespeicherte Sounds laden, Offline-Betrieb einschalten ----------
+  restorePads();
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+  }
+})();
+</script>
+</body>
+</html>
