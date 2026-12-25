@@ -8,6 +8,7 @@
   const stopBtn = $('stopBtn');
   const editBtn = $('editBtn');
   const fileInput = $('fileInput');
+  const boardBtn = $('boardBtn');
 
   const pads = [];
   let current = null;   // Index des laufenden Felds
@@ -42,14 +43,22 @@
       t.onerror = t.onabort = () => reject(t.error);
     }));
   }
+  // Mehrere Boards: Board-Nummer * 16 + Feld ergibt den Schlüssel im Speicher.
+  // Zeile -1 enthält die Liste der Boards.
+  let boards = [{ id: 0, name: 'Board 1' }];
+  let cur = 0, nextId = 1, loadToken = 0;
+  function key(i) { return cur * 16 + i; }
+  function curBoard() { return boards.find((b) => b.id === cur) || boards[0]; }
+  function saveBoards() { tx('readwrite', (st) => { st.put({ i: -1, boards, cur, nextId }); }).catch(() => {}); }
+
   function meta(s) { return { file: s.file, type: s.type, name: s.name, emoji: s.emoji, hue: s.hue, start: s.start, end: s.end }; }
   function dbDel(i) { tx('readwrite', (st) => { st.delete(i); }).catch(() => {}); }
   function dbMeta(i) {
     const s = pads[i].s;
     if (!s) return;
-    const m = meta(s);
+    const m = meta(s), k = key(i);
     tx('readwrite', (st) => {
-      st.get(i).onsuccess = (e) => { const row = e.target.result; if (row) st.put(Object.assign(row, m)); };
+      st.get(k).onsuccess = (e) => { const row = e.target.result; if (row) st.put(Object.assign(row, m)); };
     }).catch(() => {});
   }
   function dbSwap(a, b) {
@@ -173,7 +182,7 @@
     render(i);
     if (isNew) {
       setStatus('Lade: ' + s.name + ' …', false);
-      tx('readwrite', (st) => { st.put(Object.assign({ i, data }, meta(s))); })
+      tx('readwrite', (st) => { st.put(Object.assign({ i: key(i), data }, meta(s))); })
         .catch(() => { s.unsaved = true; setStatus('Sound läuft, wird aber nicht gespeichert', false); });
       if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     }
@@ -190,7 +199,7 @@
     const idx = indexOf(s);
     if (idx < 0) { dispose(s); return; } // inzwischen entfernt oder ersetzt
     if (s.mode === 'fail') {
-      if (isNew) dbDel(idx);
+      if (isNew) dbDel(key(idx));
       setStatus('Nicht abspielbar: .' + ext(s.file), false);
     } else if (isNew) {
       setStatus(s.unsaved ? 'Sound läuft, wird aber nicht gespeichert' : 'Geladen: ' + s.name, false);
@@ -199,13 +208,18 @@
     if (sheetI === idx) fillTrim();
   }
 
-  function restorePads() {
-    tx('readonly', (st, out) => { st.getAll().onsuccess = (e) => { out.v = e.target.result; }; })
+  // Sounds des aktuellen Boards laden und sofort abspielbereit machen
+  function loadBoard() {
+    const token = ++loadToken;
+    closeSheet();
+    stopAll();
+    pads.forEach((p, i) => { if (p.s) dispose(p.s); p.s = null; render(i); });
+    boardBtn.textContent = curBoard().name + ' ▾';
+    const b = cur * 16;
+    tx('readonly', (st, out) => { st.getAll(IDBKeyRange.bound(b, b + 15)).onsuccess = (e) => { out.v = e.target.result; }; })
       .then((rows) => {
-        (rows || []).forEach((row) => {
-          if (row.i < 0 || row.i >= pads.length || pads[row.i].s) return;
-          loadSound(row.i, fromRow(row), row.data, false);
-        });
+        if (token !== loadToken) return;
+        (rows || []).forEach((row) => { if (!pads[row.i - b].s) loadSound(row.i - b, fromRow(row), row.data, false); });
       }).catch(() => {});
   }
 
@@ -227,7 +241,7 @@
     if (current === i) stopAll();
     if (s) dispose(s);
     pads[i].s = null;
-    dbDel(i);
+    dbDel(key(i));
     render(i);
   }
 
@@ -235,7 +249,7 @@
     stopAll();
     const t = pads[a].s; pads[a].s = pads[b].s; pads[b].s = t;
     render(a); render(b);
-    dbSwap(a, b);
+    dbSwap(key(a), key(b));
   }
 
   function pickFile(i) { targetIndex = i; fileInput.value = ''; fileInput.click(); }
@@ -565,6 +579,172 @@
   sheet.addEventListener('click', (e) => { if (e.target === sheet) closeSheet(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
 
+  // ---------- Boards ----------
+  const boardSheet = $('boardSheet'), boardList = $('boardList'), bName = $('bName'), bDelBoard = $('bDelBoard');
+  const importInput = $('importInput');
+
+  function renderBoards() {
+    boardList.textContent = '';
+    boards.forEach((b) => {
+      const c = document.createElement('button');
+      c.type = 'button';
+      c.className = 'chip' + (b.id === cur ? ' on' : '');
+      c.textContent = b.name;
+      c.addEventListener('click', () => { if (b.id !== cur) switchBoard(b.id); closeBoards(); });
+      boardList.appendChild(c);
+    });
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'chip';
+    add.textContent = '+ Neues Board';
+    add.addEventListener('click', addBoard);
+    boardList.appendChild(add);
+    bName.value = curBoard().name;
+    bDelBoard.disabled = boards.length < 2;
+  }
+  function switchBoard(id) {
+    cur = id;
+    saveBoards();
+    loadBoard();
+    idleStatus();
+  }
+  function addBoard() {
+    const b = { id: nextId++, name: 'Board ' + (boards.length + 1) };
+    boards.push(b);
+    switchBoard(b.id);
+    renderBoards();
+  }
+  function openBoards() { stopAll(); renderBoards(); boardSheet.hidden = false; }
+  function closeBoards() {
+    if (boardSheet.hidden) return;
+    boardSheet.hidden = true;
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  }
+  boardBtn.addEventListener('click', openBoards);
+  $('bBoardDone').addEventListener('click', closeBoards);
+  boardSheet.addEventListener('click', (e) => { if (e.target === boardSheet) closeBoards(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeBoards(); });
+  bName.addEventListener('input', () => {
+    curBoard().name = bName.value.trim() || 'Board';
+    boardBtn.textContent = curBoard().name + ' ▾';
+    const on = boardList.querySelector('.chip.on');
+    if (on) on.textContent = curBoard().name;
+  });
+  bName.addEventListener('change', saveBoards);
+  bDelBoard.addEventListener('click', () => {
+    if (boards.length < 2) return;
+    const b = curBoard();
+    if (!confirm('Board „' + b.name + '“ mit allen Sounds löschen?')) return;
+    const from = b.id * 16;
+    tx('readwrite', (st) => { st.delete(IDBKeyRange.bound(from, from + 15)); }).catch(() => {});
+    boards = boards.filter((x) => x.id !== b.id);
+    switchBoard(boards[0].id);
+    renderBoards();
+    setStatus('Board gelöscht', false);
+  });
+
+  // ---------- Sicherung: alle Boards und Sounds als eine Datei ----------
+  // Aufbau: "SNDBRD1\n", 4 Byte Länge, Beschreibung als JSON, danach die Audiodaten am Stück
+  const MAGIC = 'SNDBRD1\n';
+
+  async function exportAll() {
+    try {
+      setStatus('Sicherung wird erstellt …', false);
+      const all = await tx('readonly', (st, out) => { st.getAll().onsuccess = (e) => { out.v = e.target.result; }; });
+      const rows = (all || []).filter((r) => r.i >= 0 && r.data);
+      const head = { app: 'soundboard', v: 1, boards, cur, sounds: rows.map((r) => {
+        const s = fromRow(r);
+        return Object.assign({ i: r.i, size: r.data.byteLength }, meta(s));
+      }) };
+      const enc = new TextEncoder();
+      const hb = enc.encode(JSON.stringify(head));
+      const pre = new Uint8Array(12);
+      pre.set(enc.encode(MAGIC));
+      new DataView(pre.buffer).setUint32(8, hb.length, true);
+      const d = new Date();
+      const p2 = (n) => String(n).padStart(2, '0');
+      const name = 'soundboard-sicherung-' + d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + '.sbk';
+      const file = new File([pre, hb].concat(rows.map((r) => r.data)), name, { type: 'application/octet-stream' });
+      const done = rows.length + ' Sounds gesichert';
+
+      // Auf dem iPhone über „Teilen“ (z. B. „In Dateien sichern“), sonst als Download
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file] }); setStatus(done, false); return; }
+        catch (e) { if (e && e.name === 'AbortError') { idleStatus(); return; } }
+      }
+      const url = URL.createObjectURL(file);
+      const link = document.createElement('a');
+      link.href = url; link.download = name;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      setStatus(done, false);
+    } catch (e) { setStatus('Sicherung fehlgeschlagen', false); }
+  }
+
+  async function importFile(file) {
+    try {
+      setStatus('Sicherung wird eingelesen …', false);
+      const pre = new Uint8Array(await readBuffer(file.slice(0, 12)));
+      if (pre.length < 12 || new TextDecoder().decode(pre.subarray(0, 8)) !== MAGIC) throw new Error('magic');
+      const len = new DataView(pre.buffer).getUint32(8, true);
+      if (len > 5000000 || 12 + len > file.size) throw new Error('head');
+      const head = JSON.parse(new TextDecoder().decode(await readBuffer(file.slice(12, 12 + len))));
+      if (!head || head.app !== 'soundboard' || !Array.isArray(head.boards) || !Array.isArray(head.sounds)) throw new Error('form');
+      let total = 12 + len;
+      head.sounds.forEach((s) => {
+        if (!s || !Number.isInteger(s.i) || s.i < 0 || !Number.isInteger(s.size) || s.size <= 0) throw new Error('sound');
+        total += s.size;
+      });
+      if (total > file.size) throw new Error('size');
+
+      // Ist noch nichts belegt, ersetzt die Sicherung das leere Start-Board; sonst kommen die Boards dazu
+      const used = await tx('readonly', (st, out) => { st.count(IDBKeyRange.lowerBound(0)).onsuccess = (e) => { out.v = e.target.result; }; });
+      const fresh = boards.length === 1 && !used;
+      const map = new Map(), added = [];
+      head.boards.slice(0, 50).forEach((b) => {
+        if (!b || !Number.isInteger(b.id) || map.has(b.id)) return;
+        const id = fresh && !added.length ? boards[0].id : nextId++;
+        map.set(b.id, id);
+        added.push({ id, name: String(b.name || 'Board').slice(0, 40) });
+      });
+      if (!added.length) throw new Error('boards');
+
+      let off = 12 + len, n = 0;
+      for (const s of head.sounds) {
+        const part = file.slice(off, off + s.size);
+        off += s.size;
+        const id = map.get(Math.floor(s.i / 16));
+        if (id === undefined) continue;
+        const data = await readBuffer(part);
+        const row = {
+          i: id * 16 + (s.i % 16), data,
+          file: String(s.file || 'Sound').slice(0, 200), type: String(s.type || '').slice(0, 100),
+          name: String(s.name || '').slice(0, 40), emoji: String(s.emoji || '').slice(0, 8),
+          hue: Number.isFinite(s.hue) ? s.hue : null,
+          start: Number.isFinite(s.start) && s.start > 0 ? s.start : 0,
+          end: Number.isFinite(s.end) ? s.end : null
+        };
+        await tx('readwrite', (st) => { st.put(row); });
+        n++;
+      }
+      boards = fresh ? added : boards.concat(added);
+      switchBoard(added[0].id);
+      renderBoards();
+      setStatus(n + ' Sounds in ' + added.length + (added.length === 1 ? ' Board' : ' Boards') + ' eingelesen', false);
+    } catch (e) {
+      const full = e && e.name === 'QuotaExceededError';
+      setStatus(full ? 'Zu wenig Speicherplatz für die Sicherung' : 'Das ist keine gültige Sicherung', false);
+    }
+  }
+  $('bExport').addEventListener('click', exportAll);
+  $('bImport').addEventListener('click', () => { importInput.value = ''; importInput.click(); });
+  importInput.addEventListener('change', () => {
+    const file = importInput.files && importInput.files[0];
+    if (file) importFile(file);
+  });
+
   // ---------- Bildschirm wach halten ----------
   let wake = null;
   async function keepAwake() {
@@ -643,7 +823,16 @@
   });
 
   // ---------- Gespeicherte Sounds laden, Offline-Betrieb einschalten ----------
-  restorePads();
+  tx('readonly', (st, out) => { st.get(-1).onsuccess = (e) => { out.v = e.target.result; }; })
+    .then((row) => {
+      if (row && Array.isArray(row.boards) && row.boards.length) {
+        boards = row.boards;
+        nextId = row.nextId || Math.max.apply(null, boards.map((b) => b.id)) + 1;
+        cur = boards.some((b) => b.id === row.cur) ? row.cur : boards[0].id;
+      }
+    })
+    .catch(() => {})
+    .then(loadBoard);
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
   }

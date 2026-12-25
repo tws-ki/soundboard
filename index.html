@@ -49,7 +49,7 @@
     --sheet: #ffffff;
     --danger: #c2264f;
   }
-  body.day .top-btn:not(.stop), body.day .theme-btn, body.day .seg {
+  body.day .top-btn:not(.stop), body.day .theme-btn, body.day .board-btn, body.day .seg {
     box-shadow: inset 0 0 0 1px var(--ring), 0 3px 10px rgba(70,40,130,.12);
   }
 
@@ -92,7 +92,7 @@
 
   .status-row { display: flex; align-items: center; gap: 8px; margin-top: -6px; }
   .status-row .status { flex: 1; margin-top: 0; }
-  .spacer, .theme-btn { width: 34px; height: 34px; flex: none; }
+  .theme-btn { width: 34px; height: 34px; flex: none; }
   .theme-btn { border-radius: 50%; background: var(--surface); box-shadow: inset 0 0 0 1px var(--ring); font-size: 17px; line-height: 1; }
   .wrap { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
   .grid {
@@ -142,9 +142,25 @@
     .top-btn { height: 36px; border-radius: 18px; }
     .seg button { height: 30px; }
     .status-row { margin-top: -4px; }
-    .spacer, .theme-btn { width: 30px; height: 30px; }
+    .theme-btn { width: 30px; height: 30px; }
+    .board-btn { height: 30px; }
     .theme-btn { font-size: 15px; }
   }
+  /* Boards */
+  .board-btn {
+    flex: none; height: 34px; max-width: 40%; padding: 0 12px; border-radius: 17px; background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--ring); font-size: 13px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .chip {
+    height: 40px; max-width: 100%; padding: 0 14px; border-radius: 20px; background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--ring); font-size: 14px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .chip.on { background: var(--accent); color: #2a1d00; box-shadow: none; }
+  .hint { margin: 0 0 10px; font-size: 13px; line-height: 1.4; color: var(--muted); }
+  .btn:disabled { opacity: .45; }
+  .chip:focus-visible, .board-btn:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
   /* Feld-Inhalt, Ziehen, Bearbeiten-Fenster */
   .pad .body { position: relative; z-index: 2; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; }
   .pad .emoji { font-size: calc(var(--size) * .3); line-height: 1.1; text-shadow: none; }
@@ -201,7 +217,7 @@
     <button class="top-btn edit" id="editBtn">Belegen</button>
   </header>
   <div class="status-row">
-    <span class="spacer"></span>
+    <button class="board-btn" id="boardBtn" aria-label="Boards und Sicherung">Board 1 ▾</button>
     <div class="status" id="status">Bereit</div>
     <button class="theme-btn" id="themeBtn" aria-label="Auf Tagmodus wechseln">☾</button>
   </div>
@@ -233,6 +249,31 @@
     <button class="btn primary" id="bDone" type="button">Fertig</button>
   </div>
 </div>
+<div class="sheet-back" id="boardSheet" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-label="Boards und Sicherung">
+    <div>
+      <div class="cap">Boards</div>
+      <div class="swatches" id="boardList"></div>
+    </div>
+    <div>
+      <div class="cap">Aktuelles Board</div>
+      <div class="row">
+        <input id="bName" class="field" type="text" maxlength="40" placeholder="Name" aria-label="Name des Boards" autocomplete="off">
+        <button class="btn danger" id="bDelBoard" type="button">Löschen</button>
+      </div>
+    </div>
+    <div>
+      <div class="cap">Sicherung</div>
+      <p class="hint">Alle Boards und Sounds als eine Datei, zum Aufbewahren oder für ein anderes Gerät.</p>
+      <div class="row wrap-row">
+        <button class="btn" id="bExport" type="button">Exportieren</button>
+        <button class="btn" id="bImport" type="button">Importieren</button>
+      </div>
+    </div>
+    <button class="btn primary" id="bBoardDone" type="button">Fertig</button>
+  </div>
+</div>
+<input type="file" id="importInput">
 <script src="app.js"></script>
 </body>
 </html>
