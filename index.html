@@ -97,11 +97,11 @@
   }
   .pad.off { display: none; }
   .pad {
-    position: relative; overflow: hidden; aspect-ratio: 1 / 1; border-radius: 18px;
+    position: relative; overflow: hidden; border-radius: 18px;
     background: linear-gradient(150deg, hsl(var(--h) 75% 58%), hsl(calc(var(--h) + 28) 70% 40%));
     box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 8px 16px var(--shadow);
     display: flex; align-items: center; justify-content: center;
-    padding: 6px; text-align: center; font-size: clamp(10px, calc(var(--size) * 0.13), 16px); line-height: 1.2; font-weight: 650;
+    padding: 6px; text-align: center; font-size: clamp(10px, calc(var(--size) * 0.13), 20px); line-height: 1.2; font-weight: 650;
     text-shadow: 0 1px 2px rgba(0,0,0,.45);
     transition: transform .08s ease, box-shadow .15s ease;
   }
@@ -131,6 +131,21 @@
   .pad.failed { background: #5a2b3a; box-shadow: inset 0 0 0 2px #ff6b6b; }
   input[type=file] { display: none; }
   @media (prefers-reduced-motion: reduce) { .pad { transition: none; } }
+  /* Schmale Handys: Kopfzeile kompakter */
+  @media (max-width: 360px) {
+    .top-btn { padding: 0 12px; font-size: 14px; }
+    .top-btn.stop { min-width: 70px; }
+    .seg button { padding: 0 9px; }
+  }
+  /* Handy im Querformat: weniger Höhe für die Kopfzeile, mehr für die Felder */
+  @media (max-height: 480px) {
+    .app { gap: 8px; padding-top: max(8px, env(safe-area-inset-top)); padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+    .top-btn { height: 36px; border-radius: 18px; }
+    .seg button { height: 30px; }
+    .status-row { margin-top: -4px; }
+    .spacer, .theme-btn { width: 30px; height: 30px; }
+    .theme-btn { font-size: 15px; }
+  }
 </style>
 </head>
 <body>
@@ -464,13 +479,22 @@
   const GAP = 10;
 
   function fit() {
-    const land = window.innerWidth > window.innerHeight;
-    const cols = (count === 16 && land) ? 8 : 4;
-    const rows = count / cols;
     const w = wrap.clientWidth, h = wrap.clientHeight;
     if (!w || !h) return;
-    const size = Math.floor(Math.min((w - GAP * (cols - 1)) / cols, (h - GAP * (rows - 1)) / rows, 130));
-    grid.style.gridTemplateColumns = 'repeat(' + cols + ', var(--size))';
+    // Die Anordnung wählen, bei der die Felder am grössten werden
+    // Felder dürfen leicht rechteckig sein, damit der Bildschirm gut ausgefüllt wird
+    let cols = 4, pw = 0, ph = 0;
+    (count === 16 ? [4, 8] : [2, 4]).forEach((c) => {
+      const r = count / c;
+      let cw = Math.min((w - GAP * (c - 1)) / c, 220);
+      let ch = Math.min((h - GAP * (r - 1)) / r, 220);
+      cw = Math.floor(Math.min(cw, ch * 1.35));
+      ch = Math.floor(Math.min(ch, cw * 1.35));
+      if (cw * ch > pw * ph) { pw = cw; ph = ch; cols = c; }
+    });
+    const size = Math.min(pw, ph);
+    grid.style.gridTemplateColumns = 'repeat(' + cols + ', ' + Math.max(40, pw) + 'px)';
+    grid.style.gridAutoRows = Math.max(40, ph) + 'px';
     grid.style.setProperty('--size', Math.max(40, size) + 'px');
   }
 
